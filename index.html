@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Candy Zuma - Christmas Edition</title>
 <meta name="claude:search" content="A Zuma-style marble shooter game themed around Christmas candies. Aim and fire candies from a wreath cannon at a spiral chain of peppermints, gumdrops, snowflake sweets and gingerbread; match three or more of a kind to pop them before the chain reaches the gift box. Festive night-sky look with falling snow and twinkling lights. Also known as a marble popper, Zuma clone or Luxor-style game.">
 <link rel="manifest" href="manifest.webmanifest">
@@ -11,9 +11,14 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
 <style>
-  html,body{margin:0;height:100%;background:#050b1a;overflow:hidden}
+  html,body{margin:0;height:100%;background:#050b1a;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+  body{height:100dvh}
   body{display:flex;align-items:center;justify-content:center;font-family:'Mountains of Christmas','Trebuchet MS',Georgia,sans-serif}
-  #wrap{--s:min(100vw,100vh);position:relative;width:var(--s);height:var(--s);font-size:calc(var(--s)/42);color:#fff;user-select:none;-webkit-user-select:none}
+  /* --w / --h are set from JS so the canvas always fits the screen with the right aspect ratio */
+  #wrap{position:relative;width:var(--w,100vmin);height:var(--h,100vmin);font-size:calc(var(--w,100vmin)/42);color:#fff;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #wrap.por{font-size:calc(var(--w)/28)}
+  #wrap.por #panel{width:90%;padding:1.4em 1em 1.6em}
+  #wrap.por #mute{top:.8em;right:.8em}
   canvas{width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
   #mute{position:absolute;top:1.2em;right:1.2em;font-size:1.5em;background:rgba(255,255,255,.12);border:0;border-radius:50%;width:2.2em;height:2.2em;cursor:pointer;color:#fff}
   #panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68%;text-align:center;padding:1.6em 1.4em 1.8em;
@@ -40,15 +45,16 @@
 </div>
 <script>
 (() => {
-const W = 800, H = 800, CX = 400, CY = 400;
+// World size and track shape depend on the screen (see layout()): square on desktop, tall on phones.
+let W = 800, H = 800, CX = 400, CY = 400, TR = 350, BR = 125, TURNS = 2.5, HT = 22, FS = 1, por = false;
 const R = 17, D = 33, DR = R + 1;           // ball radius, spacing, drawn radius
 const SHOT_SPD = 1250, CATCH = 460;
 const FONT = "'Mountains of Christmas','Trebuchet MS',Georgia,sans-serif";
 const COLS = ['#ff4d63', '#4be06a', '#5fb4ff', '#ffd54a', '#ff7ac8', '#c9824a'];
 
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d'), wrap = document.getElementById('wrap');
 const DPR = Math.min(2, window.devicePixelRatio || 1);
-cv.width = W * DPR; cv.height = H * DPR;
+const isTouch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 
 /* ---------- audio ---------- */
 let ac = null, muted = false;
@@ -70,9 +76,10 @@ function jingle(notes) { notes.forEach((f, i) => setTimeout(() => tone(f, .35, '
 const P = { x: 0, y: 0, a: 0 }, Q = { x: 0, y: 0, a: 0 };
 const px = [], py = [];
 let pathLen = 0, dense = [];
-(function buildPath() {
-  for (let x = -40; x < 400; x += 2) dense.push([x, 50]);
-  const turns = 2.5, r0 = 350, r1 = 125, steps = 4000, th0 = -Math.PI / 2;
+function buildPath() {
+  dense = []; px.length = 0; py.length = 0;
+  for (let x = -40; x < CX; x += 2) dense.push([x, CY - TR]);
+  const turns = TURNS, r0 = TR, r1 = BR, steps = 4000, th0 = -Math.PI / 2;
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, th = th0 + t * turns * 2 * Math.PI, r = r0 + (r1 - r0) * t;
     dense.push([CX + r * Math.cos(th), CY + r * Math.sin(th)]);
@@ -90,7 +97,7 @@ let pathLen = 0, dense = [];
     py.push(dense[j][1] + (dense[j + 1][1] - dense[j][1]) * f);
   }
   pathLen = N * 2;
-})();
+}
 function pos(d, o) {
   let k = Math.floor(d / 2);
   if (k < 0) k = 0;
@@ -202,8 +209,9 @@ function drawBall(x, y, c, rot, s) {
 }
 
 /* ---------- static background ---------- */
-const bg = document.createElement('canvas'); bg.width = W * DPR; bg.height = H * DPR;
-(function buildBg() {
+const bg = document.createElement('canvas');
+function buildBg() {
+  bg.width = W * DPR; bg.height = H * DPR;
   const b = bg.getContext('2d'); b.scale(DPR, DPR);
   let g = b.createRadialGradient(CX, CY, 50, CX, CY, 600);
   g.addColorStop(0, '#22507a'); g.addColorStop(1, '#08122b');
@@ -233,13 +241,40 @@ const bg = document.createElement('canvas'); bg.width = W * DPR; bg.height = H *
   // candy-cane frame
   b.lineWidth = 12; b.strokeStyle = '#fff'; b.strokeRect(0, 0, W, H);
   b.strokeStyle = '#e8213a'; b.setLineDash([24, 24]); b.strokeRect(0, 0, W, H); b.setLineDash([]);
-})();
+}
 
 /* ---------- state ---------- */
 let state = 'menu', level = 1, score = 0, best = 0, nCol = 4, speed = 40;
 let balls = [], shots = [], parts = [], texts = [], seq = [], spawned = 0, intro = true;
 let cur = 0, nxt = 1, angle = -Math.PI / 2, cooldown = 0, mx = CX, my = 0, t0 = 0;
 try { best = +localStorage.getItem('candyZumaBest') || 0; } catch (e) {}
+
+// Pick world size / track shape for the current screen and size the canvas to fit it.
+// Returns true when the layout type (phone-tall vs square) changed.
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight, was = por;
+  por = vh / vw > 1.15;
+  if (por) { W = 640; H = Math.round(Math.max(640, Math.min(940, 640 * vh / vw))); TR = 282; BR = 108; TURNS = 2; HT = 30; FS = 1.35; }
+  else { W = 800; H = 800; TR = 350; BR = 125; TURNS = 2.5; HT = 22; FS = 1; }
+  CX = W / 2; CY = H / 2;
+  cv.width = W * DPR; cv.height = H * DPR;
+  const sc = Math.min(vw / W, vh / H);
+  wrap.style.setProperty('--w', Math.floor(W * sc) + 'px');
+  wrap.style.setProperty('--h', Math.floor(H * sc) + 'px');
+  wrap.classList.toggle('por', por);
+  buildPath(); buildBg();
+  return por !== was;
+}
+layout();
+let resizeTimer = 0;
+function onResize() {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (layout()) { mx = CX; my = CY - 200; if (state === 'playing') startLevel(); }
+  }, 120);
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
 
 const flakes = Array.from({ length: 70 }, () => ({
   x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.4,
@@ -448,19 +483,20 @@ function drawShooter() {
   drawBall(CX + Math.cos(angle) * 56, CY + Math.sin(angle) * 56, cur, performance.now() / 400, 1);
 }
 function drawHUD() {
+  const f = n => Math.round(n * FS);
   ctx.lineJoin = 'round';
   ctx.textBaseline = 'top'; ctx.textAlign = 'left';
-  ctx.font = 'bold 30px ' + FONT;
+  ctx.font = 'bold ' + f(30) + 'px ' + FONT;
   ctx.lineWidth = 5; ctx.strokeStyle = '#0a1634'; ctx.fillStyle = '#fff';
-  ctx.strokeText('Score ' + score, 26, 22); ctx.fillText('Score ' + score, 26, 22);
-  ctx.font = 'bold 20px ' + FONT; ctx.fillStyle = '#ffd54a';
-  ctx.strokeText('Best ' + best, 26, 58); ctx.fillText('Best ' + best, 26, 58);
-  ctx.textAlign = 'center'; ctx.font = 'bold 30px ' + FONT; ctx.fillStyle = '#7be08f';
-  ctx.strokeText('Level ' + level, CX, 22); ctx.fillText('Level ' + level, CX, 22);
+  ctx.strokeText('Score ' + score, 26, HT); ctx.fillText('Score ' + score, 26, HT);
+  ctx.font = 'bold ' + f(20) + 'px ' + FONT; ctx.fillStyle = '#ffd54a';
+  ctx.strokeText('Best ' + best, 26, HT + f(36)); ctx.fillText('Best ' + best, 26, HT + f(36));
+  ctx.textAlign = 'center'; ctx.font = 'bold ' + f(30) + 'px ' + FONT; ctx.fillStyle = '#7be08f';
+  ctx.strokeText('Level ' + level, CX + (por ? 30 : 0), HT); ctx.fillText('Level ' + level, CX + (por ? 30 : 0), HT);
   // progress bar
   if (seq.length) {
     const left = (seq.length - spawned + balls.length) / seq.length;
-    const bw = 280, bx = CX - bw / 2, by = 758;
+    const bw = por ? 340 : 280, bx = CX - bw / 2, by = por ? H - 100 : H - 42;
     ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(bx, by, bw, 14);
     ctx.save(); ctx.beginPath(); ctx.rect(bx, by, bw * left, 14); ctx.clip();
     ctx.fillStyle = '#e8213a'; ctx.fillRect(bx, by, bw, 14);
@@ -468,15 +504,18 @@ function drawHUD() {
     for (let x = bx - 20; x < bx + bw; x += 20) { ctx.beginPath(); ctx.moveTo(x, by + 14); ctx.lineTo(x + 7, by + 14); ctx.lineTo(x + 17, by); ctx.lineTo(x + 10, by); ctx.fill(); }
     ctx.restore();
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, 14);
-    ctx.font = '15px ' + FONT; ctx.fillStyle = '#d8e6ff'; ctx.lineWidth = 3;
-    ctx.fillText('Candies left', CX, by - 20);
+    ctx.font = f(15) + 'px ' + FONT; ctx.fillStyle = '#d8e6ff'; ctx.lineWidth = 3;
+    ctx.fillText('Candies left', CX, by - f(20));
   }
-  // next candy
+  // next candy (tap it to swap)
   ctx.textAlign = 'left';
-  drawBall(58, 742, nxt, 0, 1);
-  ctx.font = 'bold 15px ' + FONT; ctx.fillStyle = '#d8e6ff'; ctx.lineWidth = 3;
-  ctx.strokeText('Next (Space / right-click to swap)', 84, 735); ctx.fillText('Next (Space / right-click to swap)', 84, 735);
+  const ny = nextY(), label = isTouch ? 'Next (tap here or the wreath to swap)' : 'Next (Space / right-click to swap)';
+  drawBall(NX, ny, nxt, 0, 1);
+  ctx.font = 'bold ' + f(15) + 'px ' + FONT; ctx.fillStyle = '#d8e6ff'; ctx.lineWidth = 3;
+  ctx.strokeText(label, NX + 26, ny - f(7)); ctx.fillText(label, NX + 26, ny - f(7));
 }
+const NX = 58;
+function nextY() { return por ? H - 50 : H - 58; }
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.drawImage(bg, 0, 0, W, H);
@@ -501,7 +540,7 @@ function draw() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = '#0a1634';
   for (const t of texts) {
     ctx.globalAlpha = Math.max(0, 1 - t.t / 1.1);
-    ctx.font = 'bold 26px ' + FONT; ctx.fillStyle = t.col;
+    ctx.font = 'bold ' + Math.round(26 * FS) + 'px ' + FONT; ctx.fillStyle = t.col;
     const y = t.y - t.t * 40; ctx.strokeText(t.s, t.x, y); ctx.fillText(t.s, t.x, y);
   }
   ctx.globalAlpha = 1;
@@ -513,7 +552,7 @@ function frame(ts) {
   const dt = Math.min(.033, (ts - t0) / 1000 || 0); t0 = ts;
   update(dt); draw(); requestAnimationFrame(frame);
 }
-my = 0;
+mx = CX; my = CY - 200;
 
 /* ---------- input ---------- */
 function aimFrom(e) {
@@ -521,11 +560,20 @@ function aimFrom(e) {
   mx = (e.clientX - r.left) * W / r.width; my = (e.clientY - r.top) * H / r.height;
 }
 cv.addEventListener('pointermove', aimFrom);
+// Mouse: click fires. Touch/pen: drag to aim, lift the finger to fire (so your finger doesn't cover the target).
+let touchAim = false;
 cv.addEventListener('pointerdown', e => {
   if (e.button === 2) return;
   aimFrom(e);
-  if (Math.hypot(mx - CX, my - CY) < 30) swap(); else shoot();
+  if (Math.hypot(mx - CX, my - CY) < 44 || Math.hypot(mx - NX, my - nextY()) < 36) { swap(); return; }
+  if (e.pointerType === 'mouse') shoot();
+  else { touchAim = true; try { cv.setPointerCapture(e.pointerId); } catch (err) {} }
 });
+cv.addEventListener('pointerup', e => {
+  if (!touchAim) return;
+  touchAim = false; aimFrom(e); shoot();
+});
+cv.addEventListener('pointercancel', () => { touchAim = false; });
 cv.addEventListener('contextmenu', e => { e.preventDefault(); swap(); });
 window.addEventListener('keydown', e => {
   if (e.code === 'Space') { e.preventDefault(); swap(); }
@@ -550,7 +598,9 @@ document.getElementById('mute').addEventListener('click', e => {
   muted = !muted; e.currentTarget.innerHTML = muted ? '&#128263;' : '&#128266;';
 });
 showPanel('menu',
-  'Aim with the mouse and click to fire candies at the rolling chain.<br>Match <b>3 or more</b> of the same candy to pop them &mdash; and stop the chain before it reaches the gift!<br><small>Swap candies: Space, right-click, or click the wreath.</small>',
+  (isTouch ? 'Drag to aim and lift your finger to fire candies at the rolling chain.' : 'Aim with the mouse and click to fire candies at the rolling chain.') +
+  '<br>Match <b>3 or more</b> of the same candy to pop them &mdash; and stop the chain before it reaches the gift!<br><small>' +
+  (isTouch ? 'Swap candies: tap the wreath or the "Next" candy.' : 'Swap candies: Space, right-click, or click the wreath.') + '</small>',
   'Play');
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

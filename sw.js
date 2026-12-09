@@ -1,4 +1,4 @@
-const CACHE = 'candy-zuma-v1';
+const CACHE = 'candy-zuma-v2'; // bump this whenever index.html changes so phones drop the old copy
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
